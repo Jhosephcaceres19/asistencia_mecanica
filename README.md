@@ -24,6 +24,16 @@ La clave se entrega en tiempo de compilación y no se guarda en Git. Configura e
 
 La app no contiene `service_role` ni clave secreta. RLS continúa siendo la autoridad. Las solicitudes pendientes se consultan con columnas limitadas; el detalle no lee ubicación exacta hasta que la solicitud deja de estar pendiente y el usuario es participante.
 
+### Fotos de perfil de Google
+
+El inicio de sesión solicita los permisos OAuth `email profile` y sincroniza `picture`/`avatar_url` de Google con `public.profiles.avatar_url` cuando ese campo está vacío. Ejecuta una vez en Supabase SQL Editor para permitir que cada usuario actualice su propia foto; conserva la política `profiles_update_own` que limita la fila a `auth.uid()`:
+
+```sql
+grant update (avatar_url, updated_at) on table public.profiles to authenticated;
+```
+
+Las cuentas existentes sincronizan su foto al abrir la app después de instalar esta versión. La app guarda la URL de Google, no carga una copia al Storage de Supabase.
+
 El mapa usa calles y caminos de OpenStreetMap y muestra una ruta por calles entre la posición del mecánico y el punto de asistencia, junto con distancia y tiempo estimado. Al entrar en el mapa de un servicio `EN_ROUTE` o `IN_PROGRESS`, el teléfono del mecánico inicia el envío de ubicación; el cliente recibe los puntos por Supabase Realtime y ve moverse el marcador. Para volver a abrirlo, usa `Volver al mapa del recorrido` en Inicio o en el detalle mientras esté `EN_ROUTE`; cuando esté `IN_PROGRESS`, usa `Abrir mapa del servicio`. `Confirmar llegada` cambia el estado a `IN_PROGRESS`, pero no cierra el seguimiento. Para compartir la ubicación con la pantalla apagada, el sistema debe conceder permiso "Todo el tiempo": Android muestra una notificación persistente e iOS habilita el modo de ubicación. El sistema operativo puede detenerlo si se fuerza el cierre de la app o se restringe su actividad/batería.
 
 La geometría y el ETA de ruta se solicitan al servicio OSRM configurable con `ROUTING_BASE_URL` (por defecto, `https://router.project-osrm.org`). El servidor demo público sirve para desarrollo y pruebas con uso razonable; antes de producción configura un servidor OSRM propio o un proveedor con SLA. El servicio recibe las coordenadas de inicio y destino para calcular cada ruta. La ruta se vuelve a calcular al avanzar aproximadamente 150 m o tras 45 s.

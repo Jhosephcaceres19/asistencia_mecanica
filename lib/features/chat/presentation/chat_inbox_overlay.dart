@@ -1,12 +1,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/theme/app_colors.dart';
+import '../../mechanics/presentation/providers.dart';
+import '../../profile/data/profile_provider.dart';
+import '../../profile/data/profile_repository.dart';
 
-class ChatInboxOverlay extends StatefulWidget {
+class ChatInboxOverlay extends ConsumerStatefulWidget {
   const ChatInboxOverlay({
     required this.client,
     required this.router,
@@ -19,10 +23,10 @@ class ChatInboxOverlay extends StatefulWidget {
   final Widget child;
 
   @override
-  State<ChatInboxOverlay> createState() => _ChatInboxOverlayState();
+  ConsumerState<ChatInboxOverlay> createState() => _ChatInboxOverlayState();
 }
 
-class _ChatInboxOverlayState extends State<ChatInboxOverlay> {
+class _ChatInboxOverlayState extends ConsumerState<ChatInboxOverlay> {
   final ValueNotifier<int> inboxRevision = ValueNotifier(0);
   final Map<String, ChatConversation> conversations = {};
   final Map<String, int> unreadByRequest = {};
@@ -73,6 +77,17 @@ class _ChatInboxOverlayState extends State<ChatInboxOverlay> {
         )
         .subscribe();
     configuring = false;
+    try {
+      final avatarUpdated = await ProfileRepository(widget.client)
+          .syncOwnGoogleAvatar();
+      if (avatarUpdated && mounted) {
+        ref.invalidate(currentProfileProvider);
+        ref.invalidate(mechanicsProvider);
+        ref.invalidate(myMechanicProfileProvider);
+      }
+    } catch (_) {
+      // Avatar syncing must not block messages if the profile UPDATE grant is absent.
+    }
     await _loadInbox();
   }
 

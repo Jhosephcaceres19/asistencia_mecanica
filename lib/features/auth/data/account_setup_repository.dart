@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'google_profile.dart';
 import '../domain/app_mode.dart';
 
 class AccountSetupRepository {
@@ -109,8 +110,7 @@ class AccountSetupRepository {
             ? 'Usuario'
             : fullName,
         'phone': user.phone,
-        'avatar_url': (metadata['avatar_url'] ?? metadata['picture'])
-            ?.toString(),
+        'avatar_url': googleAvatarUrl(user),
         'role': 'CLIENT',
       });
     } on PostgrestException catch (e) {

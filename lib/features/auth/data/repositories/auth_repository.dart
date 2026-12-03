@@ -9,6 +9,7 @@ class AuthRepository {
       client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: redirectUrl,
+        scopes: 'email profile',
         authScreenLaunchMode: LaunchMode.externalApplication,
       );
   Future<void> signOut() => client.auth.signOut();
