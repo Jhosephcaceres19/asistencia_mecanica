@@ -17,14 +17,16 @@ La clave se entrega en tiempo de compilación y no se guarda en Git. Configura e
 - OAuth de Google, restauración de sesión, cierre de sesión y rutas de acceso.
 - Perfiles de cliente y mecánico; edición del perfil profesional y especialidades.
 - Directorio de mecánicos, solicitudes de asistencia, detalle, cancelación, aceptación y transiciones de estado mediante las RPC existentes.
-- Chat por solicitud con Postgres Changes.
+- Chat por solicitud con Postgres Changes y bandeja flotante de conversaciones con avatares y contador de mensajes entrantes mientras la app está abierta. Las notificaciones del sistema cuando la app está en segundo plano/cerrada requieren configurar Firebase Cloud Messaging y APNs.
 - Mapa de solicitud, permisos GPS, publicación frecuente por Broadcast privado y persistencia de la última ubicación.
 
 ## Seguridad y servicios del proyecto
 
 La app no contiene `service_role` ni clave secreta. RLS continúa siendo la autoridad. Las solicitudes pendientes se consultan con columnas limitadas; el detalle no lee ubicación exacta hasta que la solicitud deja de estar pendiente y el usuario es participante.
 
-El mapa usa calles y caminos de OpenStreetMap con marcadores para el punto de asistencia y la ubicación del mecánico; incluye atribución visible. No es Google Maps y aún no calcula rutas, tráfico ni ETA. El seguimiento puede continuar con la app en segundo plano si el sistema concede permiso "Todo el tiempo": Android muestra una notificación persistente de ubicación y iOS habilita el modo de ubicación. El usuario debe iniciar el seguimiento desde un servicio activo. El sistema operativo puede detenerlo si se fuerza el cierre de la app o se restringe su actividad/batería.
+El mapa usa calles y caminos de OpenStreetMap y muestra una ruta por calles entre la posición del mecánico y el punto de asistencia, junto con distancia y tiempo estimado. Al entrar en el mapa de un servicio `EN_ROUTE` o `IN_PROGRESS`, el teléfono del mecánico inicia el envío de ubicación; el cliente recibe los puntos por Supabase Realtime y ve moverse el marcador. Para volver a abrirlo, usa `Volver al mapa del recorrido` en Inicio o en el detalle mientras esté `EN_ROUTE`; cuando esté `IN_PROGRESS`, usa `Abrir mapa del servicio`. `Confirmar llegada` cambia el estado a `IN_PROGRESS`, pero no cierra el seguimiento. Para compartir la ubicación con la pantalla apagada, el sistema debe conceder permiso "Todo el tiempo": Android muestra una notificación persistente e iOS habilita el modo de ubicación. El sistema operativo puede detenerlo si se fuerza el cierre de la app o se restringe su actividad/batería.
+
+La geometría y el ETA de ruta se solicitan al servicio OSRM configurable con `ROUTING_BASE_URL` (por defecto, `https://router.project-osrm.org`). El servidor demo público sirve para desarrollo y pruebas con uso razonable; antes de producción configura un servidor OSRM propio o un proveedor con SLA. El servicio recibe las coordenadas de inicio y destino para calcular cada ruta. La ruta se vuelve a calcular al avanzar aproximadamente 150 m o tras 45 s.
 
 La base debe tener habilitados los canales privados de Realtime y políticas `realtime.messages` que autoricen al mecánico asignado a publicar y a los participantes a recibir en `service:<request-id>:location`. La aplicación no cambia políticas ni crea tablas. El seguimiento usa Supabase Realtime Broadcast para las posiciones en vivo y guarda la última posición en `mechanic_locations` periódicamente; confirma que las políticas RLS permitan al mecánico actualizar su fila y al participante leer la ubicación del servicio. En Android, permite ubicación "Todo el tiempo" en Ajustes de la aplicación; en iPhone, habilita ubicación "Siempre" cuando el sistema lo solicite.
 
@@ -89,6 +91,25 @@ create policy specialties_select_authenticated
 ```
 
 La política existente `profiles_update_own` debe seguir limitando la actualización a `id = auth.uid()` y su `WITH CHECK` también debe verificar ese mismo criterio. `mechanic_profiles` y `mechanic_specialties` contienen los datos profesionales visibles en el directorio; sus políticas de lectura permiten que clientes autenticados vean talleres y especialidades. Estos permisos permiten que cualquier usuario autenticado se auto-registre como mecánico; si el producto requiere aprobación, esa promoción debe moverse a una función/flujo administrativo seguro. Un perfil mecánico puede alternar a modo cliente y regresar sin perder su registro profesional.
+
+### Permitir solicitudes de asistencia
+
+Para que un cliente cree solicitudes solo a su nombre, ejecuta:
+
+```sql
+grant insert on table public.service_requests to authenticated;
+
+drop policy if exists service_requests_insert_client_own on public.service_requests;
+create policy service_requests_insert_client_own
+  on public.service_requests for insert to authenticated
+  with check (
+    client_id = (select auth.uid())
+    and mechanic_id is null
+    and status = 'PENDING'
+  );
+```
+
+La app envía `client_id` igual al usuario autenticado; el mecánico queda sin asignar y el estado usa el valor inicial `PENDING`. RLS impide que una cuenta cree una solicitud a nombre de otra persona o que se asigne a sí misma al crearla.
 
 ## Estructura
 

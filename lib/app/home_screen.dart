@@ -629,7 +629,7 @@ class _RecentServicePanel extends ConsumerWidget {
                           label: const Text('Ver servicio'),
                         ),
                       ),
-                      if (status != 'PENDING') ...[
+                      if (status == 'ACCEPTED') ...[
                         const SizedBox(width: 8),
                         IconButton.filledTonal(
                           onPressed: () => context.push('/tracking/$id'),
@@ -643,6 +643,21 @@ class _RecentServicePanel extends ConsumerWidget {
                       ],
                     ],
                   ),
+                  if (status == 'EN_ROUTE' || status == 'IN_PROGRESS') ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => context.push('/tracking/$id'),
+                        icon: const Icon(Icons.map_rounded),
+                        label: Text(
+                          status == 'EN_ROUTE'
+                              ? 'Volver al mapa del recorrido'
+                              : 'Abrir mapa del servicio',
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             );

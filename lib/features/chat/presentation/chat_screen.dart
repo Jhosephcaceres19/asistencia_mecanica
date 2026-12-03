@@ -36,18 +36,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (!mounted) return;
       setState(() {
         messages.addAll(existing);
+        _sortMessages();
         loading = false;
       });
+      _scrollToBottom();
       channel = repository.watch(widget.requestId, (row) {
         if (!mounted || messages.any((m) => m['id'] == row['id'])) return;
+        final wasAtBottom = _isNearBottom();
         setState(() {
           messages.add(row);
-          messages.sort(
-            (a, b) => a['created_at'].toString().compareTo(
-              b['created_at'].toString(),
-            ),
-          );
+          _sortMessages();
         });
+        if (wasAtBottom) _scrollToBottom();
       });
     } catch (e) {
       if (mounted) {
@@ -57,6 +57,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         });
       }
     }
+  }
+
+  void _sortMessages() {
+    messages.sort((a, b) {
+      final aDate = DateTime.tryParse(a['created_at']?.toString() ?? '');
+      final bDate = DateTime.tryParse(b['created_at']?.toString() ?? '');
+      if (aDate != null && bDate != null) {
+        return aDate.toUtc().compareTo(bDate.toUtc());
+      }
+      return (a['created_at']?.toString() ?? '').compareTo(
+        b['created_at']?.toString() ?? '',
+      );
+    });
+  }
+
+  bool _isNearBottom() =>
+      !scroll.hasClients ||
+      scroll.position.maxScrollExtent - scroll.position.pixels < 100;
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scroll.hasClients) return;
+      scroll.animateTo(
+        scroll.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   @override
@@ -74,6 +102,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     try {
       await repository.send(widget.requestId, controller.text);
       controller.clear();
+      _scrollToBottom();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -132,13 +161,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 ? null
                                 : Border.all(color: AppColors.border),
                           ),
-                          child: Text(
-                            m['content'].toString(),
-                            style: TextStyle(
-                              color: own ? Colors.white : AppColors.ink,
-                              fontSize: 14,
-                              height: 1.35,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                m['content'].toString(),
+                                style: TextStyle(
+                                  color: own ? Colors.white : AppColors.ink,
+                                  fontSize: 14,
+                                  height: 1.35,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _messageTime(m['created_at']?.toString()),
+                                style: TextStyle(
+                                  color: own
+                                      ? Colors.white70
+                                      : AppColors.mutedText,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       );
@@ -185,5 +230,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ],
       ),
     );
+  }
+
+  String _messageTime(String? value) {
+    final date = DateTime.tryParse(value ?? '')?.toLocal();
+    if (date == null) return '';
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
   }
 }

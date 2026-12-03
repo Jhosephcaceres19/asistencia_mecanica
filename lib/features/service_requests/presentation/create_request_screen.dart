@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../app/theme/app_colors.dart';
 import '../../../core/widgets/app_components.dart';
@@ -67,6 +68,15 @@ class _CreateRequestScreenState extends ConsumerState<CreateRequestScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Solicitud enviada.')));
         context.go('/requests');
+      }
+    } on PostgrestException catch (e) {
+      if (mounted) {
+        final message = e.code == '42501'
+            ? 'Supabase bloqueó la solicitud por RLS. Ejecuta la política service_requests_insert_client_own que está en README.md.'
+            : e.message;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('No se pudo enviar: $message')));
       }
     } catch (e) {
       if (mounted) {

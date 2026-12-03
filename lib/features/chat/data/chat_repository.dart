@@ -8,7 +8,7 @@ class ChatRepository {
           .from('messages')
           .select('id, service_request_id, sender_id, content, created_at')
           .eq('service_request_id', requestId)
-          .order('created_at');
+          .order('created_at', ascending: true);
   Future<void> send(String requestId, String content) async {
     final text = content.trim();
     if (text.isEmpty) return;

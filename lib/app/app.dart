@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../features/chat/presentation/chat_inbox_overlay.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
@@ -25,6 +26,11 @@ class _AsistenciaAppState extends State<AsistenciaApp> {
     title: 'Asistencia Mecánica',
     theme: AppTheme.light,
     routerConfig: router,
+    builder: (context, child) => ChatInboxOverlay(
+      client: widget.client,
+      router: router,
+      child: child ?? const SizedBox.shrink(),
+    ),
     debugShowCheckedModeBanner: false,
   );
 }

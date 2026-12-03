@@ -1,11 +1,84 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+class RoadRoute {
+  const RoadRoute({
+    required this.points,
+    required this.distanceMeters,
+    required this.durationSeconds,
+  });
+
+  final List<LatLng> points;
+  final double distanceMeters;
+  final double durationSeconds;
+}
 
 class TrackingRepository {
   const TrackingRepository(this.client);
   final SupabaseClient client;
+
+  static const _routingBaseUrl = String.fromEnvironment(
+    'ROUTING_BASE_URL',
+    defaultValue: 'https://router.project-osrm.org',
+  );
+
+  Future<RoadRoute> roadRoute(LatLng origin, LatLng destination) async {
+    final http = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final base = _routingBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+      final uri =
+          Uri.parse(
+            '$base/route/v1/driving/${origin.longitude},${origin.latitude};'
+            '${destination.longitude},${destination.latitude}',
+          ).replace(
+            queryParameters: {
+              'overview': 'full',
+              'geometries': 'geojson',
+              'steps': 'false',
+            },
+          );
+      final request = await http
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 10));
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final response = await request.close().timeout(
+        const Duration(seconds: 10),
+      );
+      final body = await response.transform(utf8.decoder).join();
+      if (response.statusCode != HttpStatus.ok) {
+        throw HttpException(
+          'El servicio de rutas respondió ${response.statusCode}.',
+        );
+      }
+      final decoded = jsonDecode(body) as Map<String, dynamic>;
+      final routes = decoded['routes'] as List<dynamic>?;
+      if (decoded['code'] != 'Ok' || routes == null || routes.isEmpty) {
+        throw const FormatException('No se encontró una ruta por calles.');
+      }
+      final route = routes.first as Map<String, dynamic>;
+      final geometry = route['geometry'] as Map<String, dynamic>;
+      final coordinates = geometry['coordinates'] as List<dynamic>;
+      return RoadRoute(
+        points: coordinates
+            .map(
+              (point) => LatLng(
+                (point[1] as num).toDouble(),
+                (point[0] as num).toDouble(),
+              ),
+            )
+            .toList(growable: false),
+        distanceMeters: (route['distance'] as num).toDouble(),
+        durationSeconds: (route['duration'] as num).toDouble(),
+      );
+    } finally {
+      http.close(force: true);
+    }
+  }
+
   Future<bool> ensurePermission() async {
     if (!await Geolocator.isLocationServiceEnabled()) return false;
     var permission = await Geolocator.checkPermission();
@@ -19,6 +92,13 @@ class TrackingRepository {
     }
     return permission == LocationPermission.always;
   }
+
+  Future<Position> currentPosition() => Geolocator.getCurrentPosition(
+    locationSettings: const LocationSettings(
+      accuracy: LocationAccuracy.high,
+      timeLimit: Duration(seconds: 15),
+    ),
+  );
 
   Stream<Position> positions() {
     if (Platform.isAndroid) {
